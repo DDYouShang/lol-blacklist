@@ -1,8 +1,8 @@
-# Pengu Blacklist
+# LoL Blacklist · 国服英雄联盟黑名单
 
-**Pengu Blacklist 1.0** 是国服《英雄联盟》客户端的黑名单插件，基于 Pengu Loader 运行。遇到摆烂、喷子或不想再排到的队友时，可以提前记录并获得提醒。
+**LoL Blacklist** 是基于 Pengu Loader 的国服《英雄联盟》（League of Legends）客户端插件。你可以记录想避开的玩家，在选人和加载时收到黑名单与熟人提醒。
 
-在 GitHub Releases 页面下载 `pengu-blacklist-v1.0.0.zip` 并解压，然后选择以下任一方式安装。
+在 [GitHub Releases](https://github.com/DDYouShang/lol-blacklist/releases/latest) 下载 `pengu-blacklist-v1.0.0.zip` 并解压，然后选择以下任一方式安装。
 
 ## 自动安装（推荐）
 
