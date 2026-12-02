@@ -25,6 +25,7 @@ import { createTestTarget, TEST_TARGETS } from './lib/runtime/testTargets.js'
 
 const VERSION = '1.0'
 const GAME_ALERT_PHASES = new Set(['GameStart', 'InProgress'])
+const GAME_ROSTER_RETRY_MS = 1600
 const FAMILIAR_LOADING_SETTINGS = {
   ally: 'familiarLoadingAllyEnabled',
   enemy: 'familiarLoadingEnemyEnabled',
@@ -203,8 +204,6 @@ export async function init(context = {}) {
 
     store = createStore({ storage: createStorage(context.fs) })
     await store.load()
-    const savedFamiliar = store.getSetting('familiarEnabled')
-    if (savedFamiliar) config.encounters.enabled = savedFamiliar === '1'
     encounterHistory = createEncounterHistory({ lcu, config: config.encounters })
 
     store.onChange(() => {
@@ -363,7 +362,7 @@ function registerSocket(socket) {
         if (phase === 'Lobby' || phase === 'None') partyTracker.reset()
         return
       }
-      partyTracker.capture(event?.data)
+      void partyTracker.capture(event?.data, { preserveParty: phase === 'Matchmaking' || phase === 'ReadyCheck' })
     })
   } catch (err) {
     warn('注册 socket 监听失败:', err)
@@ -383,7 +382,7 @@ async function pollPhase({ force = false } = {}) {
   if (!phase || state.phase !== previous) return
   handlePhase(phase, { force })
   if (force || phase !== previous) return
-  if (QUEUE_PHASES.has(phase)) void partyTracker.refresh()
+  if (QUEUE_PHASES.has(phase)) void partyTracker.refresh({ preserveParty: phase !== 'Lobby' })
   if (phase === 'ChampSelect') checkChampSelect()
 }
 
@@ -444,10 +443,8 @@ function handlePhase(rawPhase, { force = false } = {}) {
   updateTestPhase(previous, phase)
 
   if (QUEUE_PHASES.has(phase)) {
-    if (previous !== 'None' && previous !== phase && (phase === 'Lobby' || !QUEUE_PHASES.has(previous))) {
-      partyTracker.reset()
-    }
-    void partyTracker.refresh()
+    if (GAME_ALERT_PHASES.has(previous)) partyTracker.reset()
+    void partyTracker.refresh({ preserveParty: phase !== 'Lobby' })
   } else if (['None', 'TerminatedInError', 'PreEndOfGame', 'EndOfGame', 'WaitingForStats'].includes(phase)) {
     partyTracker.reset()
   }
@@ -607,7 +604,7 @@ function findFamiliar(players, blacklist, currentGameId, self = state.self) {
   })
 }
 
-async function onGameStart({ alert = true } = {}) {
+async function onGameStart({ retries = 3 } = {}) {
   const request = ++gameStartRequest
   const isCurrent = () => request === gameStartRequest && GAME_ALERT_PHASES.has(state.phase)
   const refresh = encounterHistory?.refresh()
@@ -618,6 +615,7 @@ async function onGameStart({ alert = true } = {}) {
   const selectedPlayers = champSelect?.getPlayers() || []
   const [snapshot] = await Promise.all([refreshGameSnapshot(), partyTracker.prepareMatch({ retry: true })])
   if (!isCurrent()) return
+  if (snapshot) partyTracker.captureMatch(snapshot.session, snapshot.self)
 
   const roster = snapshot?.session.players || []
   const self = snapshot?.self || state.self
@@ -654,10 +652,15 @@ async function onGameStart({ alert = true } = {}) {
     detectedTestTargets = armedTestTargets()
     void enrichResultChampions(state.hits, state.familiar).catch(() => {})
     refreshAlertViews()
-    if (alert) showGameAlerts()
+    showGameAlerts()
   }
 
   update()
+  if (retries > 0) {
+    setTimeout(() => {
+      if (isCurrent()) void onGameStart({ retries: retries - 1 })
+    }, GAME_ROSTER_RETRY_MS)
+  }
   if (refresh) {
     if (await refresh) update()
   }
@@ -880,19 +883,6 @@ function openPanel(options = {}) {
       onBlacklist: openFamiliarDialog,
       settings: {
         familiarEnabled: config.encounters.enabled !== false,
-        setFamiliar(enabled) {
-          config.encounters.enabled = enabled
-          if (!enabled) {
-            state.familiar = []
-            encounterHistory?.reset()
-            if (hint?.isVisible()) showChampSelectHint()
-          }
-          store.setSetting('familiarEnabled', enabled ? '1' : '0')
-          refreshAlertViews()
-          updateChatLine()
-          if (enabled && state.phase === 'ChampSelect') void checkChampSelect()
-          if (enabled && GAME_ALERT_PHASES.has(state.phase)) void onGameStart({ alert: false })
-        },
         familiarLoadingEnabled: isFamiliarLoadingEnabled,
         setFamiliarLoading(side, enabled) {
           store.setSetting(FAMILIAR_LOADING_SETTINGS[side], enabled ? '1' : '0')

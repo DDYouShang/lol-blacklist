@@ -559,7 +559,6 @@
   gap: 8px;
 }
 
-#pgbl-root .pgbl-familiar-settings__toggle,
 #pgbl-root .pgbl-familiar-loading {
   display: flex;
   justify-content: space-between;
@@ -568,11 +567,6 @@
   border-top: 1px solid rgba(138, 151, 168, 0.18);
 }
 
-#pgbl-root .pgbl-familiar-settings__toggle {
-  cursor: pointer;
-}
-
-#pgbl-root .pgbl-familiar-settings__toggle input,
 #pgbl-root .pgbl-familiar-loading__option input {
   margin: 0;
   accent-color: #c8aa6e;
